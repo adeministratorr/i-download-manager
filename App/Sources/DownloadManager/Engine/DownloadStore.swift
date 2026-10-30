@@ -141,16 +141,21 @@ final class DownloadStore: ObservableObject {
         if let c = req.cookieHeader, !c.isEmpty { headers["Cookie"] = c }
         if headers["User-Agent"] == nil { headers["User-Agent"] = Self.defaultUserAgent }
 
+        // m3u/m3u8 bağlantısı "dosya" olarak gelmişse (tarayıcı yakalaması, pano, köprü):
+        // kullanıcı manifest metnini değil akışı ister — yt-dlp'ye (video) yönlendir.
+        var kind = req.kind
+        if kind == .file, Self.looksLikePlaylist(req.url) { kind = .video }
+
         var name = req.fileName.flatMap { $0.isEmpty ? nil : $0 } ?? Self.fileName(from: req.url)
-        if req.kind == .video { name = req.url.host ?? "video" }
-        if req.kind == .torrent, TorrentDownloader.isMagnet(req.url) {
+        if kind == .video { name = req.url.host ?? "video" }
+        if kind == .torrent, TorrentDownloader.isMagnet(req.url) {
             name = TorrentDownloader.displayName(from: req.url) ?? "magnet link"
         }
         name = Self.sanitize(name)
 
         var item = DownloadItem(url: req.url, fileName: name,
                                 directory: URL(fileURLWithPath: settings.downloadDirectory),
-                                kind: req.kind)
+                                kind: kind)
         item.headers = headers
         item.requestedSegments = req.segments ?? 0
         item.playlistId = req.playlistId
@@ -176,6 +181,32 @@ final class DownloadStore: ObservableObject {
         if settings.autoStart { pumpQueue() }
         if !isProbe, showDetail ?? settings.showDetailOnStart { DetailWindowManager.shared.show(id: item.id, store: self) }
         return item
+    }
+
+    /// Yerel .m3u/.m3u8 dosyasını ayrıştırır: içindeki http(s) URL'leri kuyruğa ekler.
+    /// # yorum satırları ile yerel/göreceli yollar atlanır; yalnızca http(s) indirilir.
+    /// Dönüş: kuyruğa eklenen bağlantı sayısı (0 = dosya okunamadı veya liste boş).
+    @discardableResult
+    func importLocalPlaylist(at fileURL: URL) -> Int {
+        guard Self.looksLikePlaylist(fileURL),
+              let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return 0 }
+        var added = 0
+        for line in text.split(whereSeparator: \.isNewline) {
+            let s = line.trimmingCharacters(in: .whitespaces)
+            guard !s.isEmpty, !s.hasPrefix("#"), !s.contains(" "),
+                  let url = URL(string: s), let scheme = url.scheme?.lowercased(),
+                  ["http", "https"].contains(scheme) else { continue }
+            var r = NewDownloadRequest(url: url)
+            r.kind = .file
+            add(r, showDetail: false)
+            added += 1
+        }
+        return added
+    }
+
+    /// Bağlantı yolu .m3u/.m3u8 ile bitiyor mu (medya/HLS çalma listesi)?
+    static func looksLikePlaylist(_ url: URL) -> Bool {
+        ["m3u", "m3u8"].contains(url.pathExtension.lowercased())
     }
 
     func addURLs(_ text: String, kind: DownloadKind, segments: Int? = nil, expectedHash: String? = nil, hashAlgorithm: HashAlgorithm? = nil, asPlaylist: Bool = false) {

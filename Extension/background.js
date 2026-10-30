@@ -386,7 +386,7 @@ function headerVal(headers, name) {
 }
 function classify(url, ct) {
   ct = (ct || '').toLowerCase();
-  if (/\.m3u8(\?|#|$)/i.test(url) || /mpegurl/.test(ct)) return 'hls';
+  if (/\.(m3u8|m3u)(\?|#|$)/i.test(url) || /mpegurl/.test(ct)) return 'hls';
   if (/\.mpd(\?|#|$)/i.test(url) || /dash\+xml/.test(ct)) return 'dash';
   if (FRAGMENT.test(url)) return null;
   if (/^(video|audio)\//.test(ct)) {

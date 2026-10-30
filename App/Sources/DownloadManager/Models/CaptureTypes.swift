@@ -11,7 +11,7 @@ enum CaptureTypes {
     static let groups: [Group] = [
         Group(id: "compressed", category: .compressed, extensions: ["zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "iso", "img", "cab"]),
         Group(id: "apps", category: .apps, extensions: ["dmg", "pkg", "exe", "msi", "apk", "ipa", "deb", "rpm", "appimage", "jar", "bin"]),
-        Group(id: "video", category: .video, extensions: ["mp4", "m4v", "mkv", "webm", "mov", "avi", "flv", "wmv", "mpg", "mpeg", "m3u8", "3gp"]),
+        Group(id: "video", category: .video, extensions: ["mp4", "m4v", "mkv", "webm", "mov", "avi", "flv", "wmv", "mpg", "mpeg", "m3u", "m3u8", "3gp"]),
         Group(id: "music", category: .music, extensions: ["mp3", "m4a", "aac", "flac", "wav", "ogg", "opus", "wma", "aiff"]),
         Group(id: "document", category: .document, extensions: ["pdf", "epub", "mobi", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "csv"]),
         Group(id: "image", category: .image, extensions: ["jpg", "jpeg", "png", "gif", "webp", "heic", "bmp", "tiff", "psd", "svg", "raw"]),

@@ -285,7 +285,14 @@ struct ContentView: View {
             if p.canLoadObject(ofClass: URL.self) {
                 _ = p.loadObject(ofClass: URL.self) { url, _ in
                     guard let url else { return }
-                    DispatchQueue.main.async { store.addURLs(url.absoluteString, kind: .file) }
+                    DispatchQueue.main.async {
+                        if url.isFileURL {
+                            // .m3u/.m3u8 dosyası: içindeki http(s) bağlantılar kuyruğa girer.
+                            store.importLocalPlaylist(at: url)
+                        } else {
+                            store.addURLs(url.absoluteString, kind: .file)
+                        }
+                    }
                 }
             } else if p.canLoadObject(ofClass: String.self) {
                 _ = p.loadObject(ofClass: String.self) { text, _ in
