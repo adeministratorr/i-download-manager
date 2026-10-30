@@ -3,14 +3,14 @@ import Foundation
 import Security
 import SafariServices
 
-/// Browser extension helpers. Supported browsers for the guided setup: Safari, Google Chrome, Brave, Opera, Firefox.
+/// Browser extension helpers. Supported browsers for the guided setup: Safari, Google Chrome, Brave, Opera, Edge, Firefox.
 enum BrowserIntegration {
     static let safariExtensionID = "tr.ademyuce.idownloadmanager.safari"
     /// Set this once the extension is published on the Chrome Web Store; the wizard then links to it.
     static let chromeWebStoreURL: URL? = nil
 
     enum Kind: String, CaseIterable, Identifiable {
-        case safari, chrome, brave, opera, firefox
+        case safari, chrome, brave, opera, edge, firefox
         var id: String { rawValue }
 
         var name: String {
@@ -19,6 +19,7 @@ enum BrowserIntegration {
             case .chrome: return "Google Chrome"
             case .brave: return "Brave"
             case .opera: return "Opera"
+            case .edge: return "Microsoft Edge"
             case .firefox: return "Firefox"
             }
         }
@@ -28,6 +29,7 @@ enum BrowserIntegration {
             case .chrome: return "com.google.Chrome"
             case .brave: return "com.brave.Browser"
             case .opera: return "com.operasoftware.Opera"
+            case .edge: return "com.microsoft.edgemac"
             case .firefox: return "org.mozilla.firefox"
             }
         }
@@ -37,10 +39,11 @@ enum BrowserIntegration {
             case .chrome: return "chrome://extensions"
             case .brave: return "brave://extensions"
             case .opera: return "opera://extensions"
+            case .edge: return "edge://extensions"
             case .firefox: return "about:addons"
             }
         }
-        var isChromium: Bool { self == .chrome || self == .brave || self == .opera }
+        var isChromium: Bool { self == .chrome || self == .brave || self == .opera || self == .edge }
         var appURL: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) }
         var isInstalled: Bool { appURL != nil }
         var icon: NSImage? { appURL.map { NSWorkspace.shared.icon(forFile: $0.path) } }
