@@ -1,6 +1,46 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Copy Token": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anahtarı Kopyala"
+          }
+        }
+      }
+    },
+    "Each browser stores the token separately — repeat this step for every browser you use.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Her tarayıcı anahtarı ayrı saklar — kullandığınız her tarayıcı için bu adımı yineleyin."
+          }
+        }
+      }
+    },
+    "Pair the extension with the app": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eklentiyi uygulamayla eşleştir"
+          }
+        }
+      }
+    },
+    "The bridge only accepts requests that carry the bridge token. Click the iDownload Manager toolbar button, expand “Settings” in its popup and paste the token below into the “Bridge token” field.": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Köprü yalnızca köprü anahtarı taşıyan istekleri kabul eder. iDownload Manager araç çubuğu düğmesine tıklayın, popup’ındaki “Ayarlar” bölümünü açın ve aşağıdaki anahtarı “Bridge token” alanına yapıştırın."
+          }
+        }
+      }
+    },
     "…": {
       "localizations": {
         "tr": {

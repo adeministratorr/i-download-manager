@@ -79,7 +79,7 @@ struct OnboardingView: View {
                     Button("Not Now") { finish() }.keyboardShortcut(.cancelAction)
                     Button("Start Setup") {
                         finish()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { ExtensionWizardWindow.shared.show(server: server) }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { ExtensionWizardWindow.shared.show(server: server, settings: settings) }
                     }
                     .keyboardShortcut(.defaultAction)
                 }

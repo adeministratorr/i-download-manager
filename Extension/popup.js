@@ -34,12 +34,15 @@ async function currentTab() {
 async function refresh() {
   const st = await send({ type: 'status' });
   const online = !!(st && st.online);
+  const tokenBad = !!(st && st.tokenRejected && !online);
   $('dot').classList.toggle('on', online);
   $('statusText').textContent = online
     ? t('popupConnected', [String(st.app.version)]) + (st.app.active ? ` · ${t('popupActive', [String(st.app.active)])}` : '')
-    : t('popupOffline');
+    : (tokenBad ? t('popupTokenMismatch') : t('popupOffline'));
   $('offline').classList.toggle('hidden', online);
-  $('launch').classList.toggle('hidden', !(st && st.canLaunch));
+  $('offlineText').textContent = tokenBad ? t('popupTokenMismatch') : t('popupOfflineBox');
+  $('launch').classList.toggle('hidden', !(st && st.canLaunch) || tokenBad);
+  if (tokenBad) document.querySelector('details').open = true;   // token alanını görünür kıl
   if (st && st.settings) {
     $('intercept').checked = !!st.settings.intercept;
     $('sniff').checked = !!st.settings.sniff;

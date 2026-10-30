@@ -26,6 +26,9 @@
   "notifOfflineBody": {
     "message": "Open the app and try again."
   },
+  "notifTokenBody": {
+    "message": "The bridge token was rejected. Open the app, copy the token in Settings ▸ Browser and paste it into the extension popup's Settings."
+  },
   "popupConnecting": {
     "message": "Connecting…"
   },
@@ -50,6 +53,9 @@
   },
   "popupOfflineBox": {
     "message": "The app is not running. Open iDownload Manager."
+  },
+  "popupTokenMismatch": {
+    "message": "Bridge token mismatch — paste the app's token in Settings below"
   },
   "popupLaunch": {
     "message": "Open App"

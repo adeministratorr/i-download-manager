@@ -44,6 +44,7 @@
 		BEA0FA57D255E22FCDA3DA8A /* SafariExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 41A0E55C5FC7F22C02A26CCE /* SafariExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C3A07CECD361CC57FE9099AC /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = D2EC5F109DB840858A5FBDD2 /* Localizable.xcstrings */; };
 		CCA1E52C2E9304BF91A9CB8C /* LocalServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 830B028362505117C27519ED /* LocalServer.swift */; };
+		D291AE8A057CCFC7C11ABA4A /* BridgeTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F294C1936C9F0647E104852B /* BridgeTokenStore.swift */; };
 		E27F1149D1D87E5EC25B7E2F /* AppPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 833002B5CDE0FA99D9F4651B /* AppPresence.swift */; };
 		E6B522B4CD1D4AF29F9A3E3A /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 39985006750EED62A20EF880 /* background.js */; };
 		E9625AE91CFE273AB6AAF648 /* DownloadDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D1FA4415D5576F12D4CD1C7 /* DownloadDetailView.swift */; };
@@ -134,6 +135,7 @@
 		D584AC6915F6F6BD62A1CEF6 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		D6DF608607995A3E2F136E12 /* iDownloadManager.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = iDownloadManager.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		DF06B3BC84FB9B4849B389E6 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
+		F294C1936C9F0647E104852B /* BridgeTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeTokenStore.swift; sourceTree = "<group>"; };
 		FB3195B1CA19E00CE3DF1A49 /* CaptureTypesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureTypesView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -237,6 +239,7 @@
 			isa = PBXGroup;
 			children = (
 				833002B5CDE0FA99D9F4651B /* AppPresence.swift */,
+				F294C1936C9F0647E104852B /* BridgeTokenStore.swift */,
 				04C5B64AC818001FF2A12982 /* BrowserIntegration.swift */,
 				CE8C23BB633A8944E72AD6DD /* NativeHostRegistry.swift */,
 				BF9FF7503D98BE4CC34BFD94 /* SiteLoginManager.swift */,
@@ -463,6 +466,7 @@
 				1EC1DC4DA32B7B3DBC5C1AFB /* App.swift in Sources */,
 				E27F1149D1D87E5EC25B7E2F /* AppPresence.swift in Sources */,
 				A87E7B276735DE6A96522426 /* AppSettings.swift in Sources */,
+				D291AE8A057CCFC7C11ABA4A /* BridgeTokenStore.swift in Sources */,
 				7A57288878A7FCFEA6D2A066 /* BrowserIntegration.swift in Sources */,
 				5A1238B68AE26DD7267996F8 /* CaptureTypes.swift in Sources */,
 				A3F0910EA5EF835AD3BF6DC6 /* CaptureTypesView.swift in Sources */,

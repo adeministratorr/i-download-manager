@@ -37,6 +37,9 @@ const bridgeHeaders = (s) => ({ ...BRIDGE_HEADERS, ...(s && s.token ? { 'X-MCDM-
 // Origin header on extension GET requests that are covered by host permissions, so Origin alone is not enough.
 // The id lets the app allow this (Chromium) extension to call the native host that launches it.
 const BRIDGE_HEADERS = { 'X-MCDM-Extension': BROWSER, 'X-MCDM-Extension-Id': api.runtime.id };
+// The app answers 403 when the stored token does not match. That is distinct from
+// "app is not running": relaunching the app cannot fix it, and the popup should say so.
+let tokenRejected = false;
 
 // ---------- App communication ----------
 async function ping(settings) {
@@ -46,6 +49,8 @@ async function ping(settings) {
     const t = setTimeout(() => ctrl.abort(), 1200);
     const r = await fetch(base(settings) + '/ping?browser=' + BROWSER, { signal: ctrl.signal, cache: 'no-store', headers: bridgeHeaders(settings) });
     clearTimeout(t);
+    if (r.status === 403) { tokenRejected = true; return null; }
+    tokenRejected = false;
     if (!r.ok) return null;
     const app = await r.json();
     if (app && app.active > 0) startProgress();
@@ -53,6 +58,7 @@ async function ping(settings) {
     if (app && Array.isArray(app.browserOnlySites)) api.storage.local.set({ browserOnlySites: app.browserOnlySites });
     return app;
   } catch {
+    tokenRejected = false;   // uygulamaya hiç ulaşılamadı: bu bir token hatası değil
     return null;
   }
 }
@@ -155,6 +161,7 @@ async function sendToApp({ url, filename, referer, kind, playlist }) {
   const post = () => fetch(base(settings) + '/download', {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...bridgeHeaders(settings) }, body: JSON.stringify(payload),
   });
+  let tokenProblem = false;
   try {
     let r;
     try { r = await post(); } catch (e) {
@@ -163,13 +170,17 @@ async function sendToApp({ url, filename, referer, kind, playlist }) {
       r = await post();
     }
     const j = await r.json();
-    if (!j.ok) throw new Error(j.error || 'app error');
+    if (!j.ok) {
+      if (r.status === 403) { tokenProblem = true; tokenRejected = true; }
+      throw new Error(tokenProblem ? 'bridge token rejected' : (j.error || 'app error'));
+    }
+    tokenRejected = false;
     notify(kind === 'video' ? t('notifVideoTitle') : t('notifSentTitle'), filename || url);
     startProgress();
     return { ok: true };
   } catch (e) {
-    notify(t('notifOfflineTitle'), t('notifOfflineBody'));
-    return { ok: false, error: String(e) };
+    notify(t('notifOfflineTitle'), tokenProblem ? t('notifTokenBody') : t('notifOfflineBody'));
+    return { ok: false, error: String(e), tokenMismatch: tokenProblem };
   }
 }
 
@@ -190,6 +201,7 @@ let launching = null;
 async function ensureApp(settings) {
   const app = await ping(settings);
   if (app) return app;
+  if (tokenRejected) return null;   // token uyuşmuyor: uygulamayı açıp beklemek sorunu çözmez
   if (!launching) {
     launching = (async () => {
       if (!(await launchApp())) return null;
@@ -457,6 +469,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           const cached = app ? {} : await api.storage.local.get(['captureExtensions', 'browserOnlySites']);
           sendResponse({
             online: !!app, app, settings, clickIntercept: !api.downloads?.onDeterminingFilename, isSafari: IS_SAFARI,
+            tokenRejected: tokenRejected && !app,
             canLaunch: !!api.runtime.sendNativeMessage, captureExtensions: (app && app.captureExtensions) || cached.captureExtensions || [],
             browserOnlySites: (app && app.browserOnlySites) || cached.browserOnlySites || [],
             bypassHosts: (app && app.bypassHosts) || [],

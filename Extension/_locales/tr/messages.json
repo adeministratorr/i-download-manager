@@ -26,6 +26,9 @@
   "notifOfflineBody": {
     "message": "Uygulamayı açın ve tekrar deneyin."
   },
+  "notifTokenBody": {
+    "message": "Köprü anahtarı reddedildi. Uygulamada Ayarlar ▸ Tarayıcı'dan anahtarı kopyalayıp eklenti popup'ındaki Ayarlar'a yapıştırın."
+  },
   "popupConnecting": {
     "message": "Bağlanıyor…"
   },
@@ -50,6 +53,9 @@
   },
   "popupOfflineBox": {
     "message": "Uygulama çalışmıyor. iDownload Manager uygulamasını açın."
+  },
+  "popupTokenMismatch": {
+    "message": "Köprü anahtarı uyuşmuyor — uygulamanın anahtarını aşağıdaki Ayarlar'a yapıştırın"
   },
   "popupLaunch": {
     "message": "Uygulamayı Aç"

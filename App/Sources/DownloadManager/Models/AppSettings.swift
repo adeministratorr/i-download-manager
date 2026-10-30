@@ -9,8 +9,10 @@ final class AppSettings: ObservableObject {
     @Published var maxConcurrent: Int { didSet { defaults.set(maxConcurrent, forKey: "maxConcurrent") } }
     @Published var serverPort: Int { didSet { defaults.set(serverPort, forKey: "serverPort") } }
     /// Loopback köprüyü sürebilmek için eklentinin göndermesi gereken gizli anahtar.
-    /// İlk açılışta üretilir; Settings ▸ Browser'dan kopyalanıp eklenti ayarlarına yapıştırılır.
-    @Published var bridgeToken: String { didSet { defaults.set(bridgeToken, forKey: "bridgeToken") } }
+    /// Login keychain'inde saklanır; bu özellik bellek-içi önbellektir (istek başına
+    /// SecItem okuması olmasın). İlk açılışta üretilir; Settings ▸ Browser'dan
+    /// kopyalanıp eklenti ayarlarına yapıştırılır.
+    @Published var bridgeToken: String { didSet { BridgeTokenStore.save(bridgeToken) } }
     @Published var downloadDirectory: String { didSet { defaults.set(downloadDirectory, forKey: "downloadDirectory") } }
     @Published var ytdlpPath: String { didSet { defaults.set(ytdlpPath, forKey: "ytdlpPath") } }
     @Published var aria2Path: String { didSet { defaults.set(aria2Path, forKey: "aria2Path") } }
@@ -71,11 +73,17 @@ final class AppSettings: ObservableObject {
         segmentCount = defaults.object(forKey: "segmentCount") as? Int ?? 8
         maxConcurrent = defaults.object(forKey: "maxConcurrent") as? Int ?? 3
         serverPort = defaults.object(forKey: "serverPort") as? Int ?? 48213
-        if let t = defaults.string(forKey: "bridgeToken"), !t.isEmpty {
-            bridgeToken = t
+        // Eski sürümler anahtarı UserDefaults'ta tutuyordu: bir kez Keychain'e taşı ve
+        // kaydı sil. Yeniden üretmemek önemli — mevcut eklenti eşleştirmeleri bozulmasın.
+        if let legacy = defaults.string(forKey: "bridgeToken"), !legacy.isEmpty {
+            BridgeTokenStore.save(legacy)
+            defaults.removeObject(forKey: "bridgeToken")
+        }
+        if let stored = BridgeTokenStore.load() {
+            bridgeToken = stored
         } else {
             let fresh = UUID().uuidString
-            defaults.set(fresh, forKey: "bridgeToken")
+            BridgeTokenStore.save(fresh)
             bridgeToken = fresh
         }
         downloadDirectory = defaults.string(forKey: "downloadDirectory") ?? Self.defaultDownloadDir

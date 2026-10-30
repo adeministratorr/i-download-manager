@@ -142,7 +142,7 @@ struct BrowserSettings: View {
                 Text("The guided setup walks you through each installed browser one at a time: Safari (built in, just enable it), Google Chrome, Brave and Opera (loaded from a folder), Firefox (signed add-on, one click).")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    Button { ExtensionWizardWindow.shared.show(server: server) } label: {
+                    Button { ExtensionWizardWindow.shared.show(server: server, settings: settings) } label: {
                         Label("Open Setup Wizard…", systemImage: "wand.and.stars")
                     }
                     Button("Refresh Status") { refresh() }

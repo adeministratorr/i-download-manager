@@ -4,6 +4,7 @@ import AppKit
 /// Guided, one-browser-at-a-time setup of the browser extensions (Safari, Chrome, Brave, Opera, Firefox).
 struct ExtensionSetupWizard: View {
     @EnvironmentObject var server: ServerController
+    @EnvironmentObject var settings: AppSettings
     let browsers: [BrowserIntegration.Kind]
     let onFinish: () -> Void
 
@@ -17,9 +18,9 @@ struct ExtensionSetupWizard: View {
     private var browser: BrowserIntegration.Kind { browsers[browserIndex] }
     private var stepCount: Int {
         switch browser {
-        case .safari: return 3
-        case .firefox: return 2
-        default: return 4
+        case .safari: return 4   // 0 kayıt, 1 etkinleştirme, 2 token, 3 hazır
+        case .firefox: return 3  // 0 kurulum, 1 token, 2 hazır
+        default: return 5        // 0 dosya, 1 sayfa, 2 klasör, 3 token, 4 hazır
         }
     }
     private var isLastStep: Bool { step >= stepCount - 1 }
@@ -131,6 +132,8 @@ struct ExtensionSetupWizard: View {
                       okText: "Extension is enabled in Safari",
                       pendingText: safariEnabled == nil ? "Checking…" : "Not enabled yet — this updates automatically")
             Button("Open Safari Extension Settings Again") { BrowserIntegration.openSafariExtensionPreferences() }
+        case 2:
+            tokenStep
         default:
             stepTitle("Safari is ready")
             Text("Download a file in Safari or click the iDownload Manager toolbar button to see captured videos. The toolbar button's popup should show “Connected”.")
@@ -178,6 +181,8 @@ struct ExtensionSetupWizard: View {
                 } label: { Label(copied ? "Copied" : "Copy Folder Path", systemImage: "doc.on.doc") }
                 Button("Show in Finder") { BrowserIntegration.revealInFinder(folder) }
             }
+        case 3:
+            tokenStep
         default:
             stepTitle("\(browser.name) is ready")
             Text("Pin iDownload Manager to the toolbar (puzzle icon ▸ pin). Its popup should show “Connected”. Downloads of the captured file types are now handed to the app.")
@@ -217,10 +222,29 @@ struct ExtensionSetupWizard: View {
                 stepTitle("Firefox add-on not included")
                 Text("This build of the app does not contain the Firefox add-on. Build it with scripts/pack-firefox.sh, or install the release version of the app.")
             }
+        case 1:
+            tokenStep
         default:
             stepTitle("Firefox is ready")
             Text("Pin iDownload Manager to the toolbar (puzzle icon ▸ gear ▸ Pin to Toolbar). Its popup should show “Connected”. Downloads of the captured file types are now handed to the app.")
             statusRow(ok: connected, okText: "Extension has connected to the app", pendingText: "Waiting for the extension to connect (it connects right after loading)")
+        }
+    }
+
+    // MARK: Token
+
+    /// Her akışın son "hazır" adımından önce gelir: eklenti token olmadan köprüye
+    /// bağlanamayacağı için `connected` yalnızca bu adımdan sonra yeşile dönebilir.
+    private var tokenStep: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            stepTitle("Pair the extension with the app")
+            Text("The bridge only accepts requests that carry the bridge token. Click the iDownload Manager toolbar button, expand “Settings” in its popup and paste the token below into the “Bridge token” field.")
+            pathBox(settings.bridgeToken)
+            Button {
+                BrowserIntegration.copyToClipboard(settings.bridgeToken); copied = true
+            } label: { Label(copied ? "Copied" : "Copy Token", systemImage: "doc.on.doc") }
+            Text("Each browser stores the token separately — repeat this step for every browser you use.")
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -261,11 +285,12 @@ final class ExtensionWizardWindow {
     static let shared = ExtensionWizardWindow()
     private var window: NSWindow?
 
-    func show(server: ServerController) {
+    func show(server: ServerController, settings: AppSettings) {
         if let window { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
         let browsers = BrowserIntegration.installedBrowsers
         let root = ExtensionSetupWizard(browsers: browsers.isEmpty ? [.safari] : browsers) { [weak self] in self?.close() }
             .environmentObject(server)
+            .environmentObject(settings)
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 460),
                          styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         w.title = String(localized: "Browser Extension Setup")
