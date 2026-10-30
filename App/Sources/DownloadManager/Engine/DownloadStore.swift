@@ -722,9 +722,14 @@ final class DownloadStore: ObservableObject {
             $0.state = .downloading; $0.errorMessage = nil; $0.speed = 0
             $0.stage = String(localized: "Waiting for peers…")
         }
+        // Başka etkin torrent aynı çıktı klasörünü paylaşıyorsa before/after klasör farkı
+        // güvenilmezdir: her yeni dosya bu torrente üstlenirdi.
+        let dirKey = outDir.standardizedFileURL.path
+        let sharedDir = Set(items.filter { $0.kind == .torrent && $0.id != id && torrentProcesses[$0.id] != nil }
+            .map { destinationDirectory(for: $0).standardizedFileURL.path }).contains(dirKey)
         let proc = TorrentDownloader.run(
             executable: exe, target: target, outputDir: outDir,
-            seedMinutes: settings.torrentSeedMinutes,
+            seedMinutes: settings.torrentSeedMinutes, diffReliable: !sharedDir,
             onProgress: { [weak self] p in
                 DispatchQueue.main.async {
                     self?.update(id) {
@@ -1093,12 +1098,24 @@ final class DownloadStore: ObservableObject {
 
     private func load() {
         guard let data = try? Data(contentsOf: storeURL),
-              var arr = try? JSONDecoder().decode([DownloadItem].self, from: data) else { return }
-        for i in arr.indices {
-            if arr[i].state.isActive || arr[i].state == .queued { arr[i].state = .paused }
-            arr[i].speed = 0
+              let arr = try? JSONSerialization.jsonObject(with: data) as? [Any] else { return }
+        // Girdi girdi çöz: tek bozuk girdi tüm listeyi değil yalnız kendini götürsün
+        // (dizi decode'u tek seferde reddedip tüm geçmişi kaybettirirdi).
+        let decoder = JSONDecoder()
+        var loaded: [DownloadItem] = []
+        var skipped = 0
+        for entry in arr {
+            guard let entryData = try? JSONSerialization.data(withJSONObject: entry),
+                  var item = try? decoder.decode(DownloadItem.self, from: entryData) else {
+                skipped += 1
+                continue
+            }
+            if item.state.isActive || item.state == .queued { item.state = .paused }
+            item.speed = 0
+            loaded.append(item)
         }
-        items = arr
+        if skipped > 0 { NSLog("iDownload Manager: skipped %d corrupt download entries", skipped) }
+        items = loaded
         cleanupOrphanParts()
         cleanupOrphanCookies()
         cleanupOrphanTorrentMeta()

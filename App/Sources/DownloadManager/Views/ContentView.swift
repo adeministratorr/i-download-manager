@@ -2,10 +2,6 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-extension Notification.Name {
-    static let showAddSheet = Notification.Name("dm.showAddSheet")
-}
-
 enum SidebarItem: Hashable {
     case all
     case category(FileCategory)
@@ -57,8 +53,13 @@ struct ContentView: View {
         .toolbar { toolbarContent }
         .sheet(isPresented: $showAdd) { AddDownloadView() }
         .sheet(isPresented: $showOnboarding) { OnboardingView() }
-        .onAppear { if !settings.onboardingDone { showOnboarding = true } }
-        .onReceive(NotificationCenter.default.publisher(for: .showAddSheet)) { _ in showAdd = true }
+        .onAppear {
+            if !settings.onboardingDone { showOnboarding = true }
+            if AppPresence.shared.consumePendingAddSheet() { showAdd = true }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .showMainWindow)) { _ in
+            if AppPresence.shared.consumePendingAddSheet() { showAdd = true }
+        }
         .onDrop(of: [.url, .plainText], isTargeted: nil, perform: handleDrop)
         .focusable()
         .onDeleteCommand { selection.forEach { store.remove($0) }; selection.removeAll() }

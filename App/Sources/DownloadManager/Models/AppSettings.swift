@@ -113,7 +113,10 @@ final class AppSettings: ObservableObject {
     /// yt-dlp arguments for the chosen format/quality.
     var ytdlpFormatArguments: [String] {
         let custom = videoFormat.trimmingCharacters(in: .whitespaces)
-        if !custom.isEmpty { return ["-f", custom, "--merge-output-format", videoContainer == "original" ? "mkv" : videoContainer] }
+        if !custom.isEmpty {
+            // "original": birleştirmeyi yt-dlp'ye bırak; mp4 uyumlu akışlarda mp4 kalır.
+            return videoContainer == "original" ? ["-f", custom] : ["-f", custom, "--merge-output-format", videoContainer]
+        }
         if videoMaxHeight == -1 { return ["-f", "ba/b", "-x", "--audio-format", "m4a", "--audio-quality", "0"] }
         if videoMaxHeight == -2 { return ["-f", "ba/b", "-x", "--audio-format", "mp3", "--audio-quality", "0"] }
         let h = videoMaxHeight > 0 ? "[height<=\(videoMaxHeight)]" : ""

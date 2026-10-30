@@ -62,7 +62,7 @@ extension Scene {
     func mainCommands() -> some Scene {
         commands {
             CommandGroup(replacing: .newItem) {
-                Button("New Download…") { NotificationCenter.default.post(name: .showAddSheet, object: nil) }
+                Button("New Download…") { AppPresence.shared.requestNewDownload() }
                     .keyboardShortcut("n")
             }
             CommandGroup(after: .appInfo) {
@@ -130,10 +130,7 @@ struct MenuBarContent: View {
             AppPresence.shared.showMainWindow()
         }
         Button("New Download…") {
-            AppPresence.shared.showMainWindow()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                NotificationCenter.default.post(name: .showAddSheet, object: nil)
-            }
+            AppPresence.shared.requestNewDownload()
         }
         Divider()
         Button("Pause All") { store.pauseAll() }

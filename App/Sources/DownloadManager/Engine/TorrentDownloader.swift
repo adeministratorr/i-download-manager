@@ -134,11 +134,14 @@ enum TorrentDownloader {
     ///   - target: magnet URI veya yerel `.torrent` dosya yolu.
     ///   - outputDir: içeriğin yazılacağı klasör (çok dosyalı torrent kendi alt klasörünü açar).
     ///   - seedMinutes: tamamlanınca tohumlanacak süre (0 = bitince çık).
+    ///   - diffReliable: aynı klasöre başka aria2 yazmıyorsa before/after klasör farkı
+    ///     dosya tespiti için kullanılabilir.
     @discardableResult
     static func run(executable: String,
                     target: String,
                     outputDir: URL,
                     seedMinutes: Int,
+                    diffReliable: Bool = true,
                     onProgress: @escaping (Progress) -> Void,
                     onLine: @escaping (String) -> Void,
                     onFinish: @escaping (Result<[String], Error>) -> Void) -> Process {
@@ -263,7 +266,9 @@ enum TorrentDownloader {
                 return Array(NSOrderedSet(array: completedPaths)) as? [String] ?? []
             }()
             let paths = completed.filter { fm.fileExists(atPath: $0) }
-            let result = paths.isEmpty ? diff : paths
+            // Klasör farkı yalnızca çıktı klasöründe başka aria2 yazmıyorken güvenilirdir;
+            // paylaşan eşzamanlı torrentler birbirinin yeni dosyalarını üstlenirdi.
+            let result = (paths.isEmpty && diffReliable) ? diff : paths
             onFinish(.success(result))
         }
 

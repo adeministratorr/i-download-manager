@@ -50,6 +50,21 @@ final class AppPresence {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// "New Download…" istendi ama ContentView henüz yok olabilir: bayrak, pencere
+    /// belirdiğinde ContentView tarafından tüketilir (sabit 0,2 sn gecikme yarıştı).
+    private(set) var pendingAddSheet = false
+
+    func requestNewDownload() {
+        pendingAddSheet = true
+        showMainWindow()
+    }
+
+    func consumePendingAddSheet() -> Bool {
+        guard pendingAddSheet else { return false }
+        pendingAddSheet = false
+        return true
+    }
+
     func showInDock() {
         guard NSApp.activationPolicy() != .regular else { return }
         NSApp.setActivationPolicy(.regular)

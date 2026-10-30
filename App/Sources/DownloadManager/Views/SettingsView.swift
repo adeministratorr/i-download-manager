@@ -135,6 +135,7 @@ struct BrowserSettings: View {
     @EnvironmentObject var server: ServerController
     @State private var safariEnabled: Bool?
     @State private var browsers = BrowserIntegration.installedBrowsers
+    @State private var portDraft = ""
 
     var body: some View {
         Form {
@@ -184,13 +185,17 @@ struct BrowserSettings: View {
             }
             Section("Local bridge") {
                 HStack {
-                    // Sunucu 1024–65535 aralığına clamp'leyerek dinler; alan aynı aralığı
-                    // yazsın ki girilen değer " gerçekten kullanılan port"tan ayrışmasın.
-                    TextField("Port", value: Binding(
-                        get: { settings.serverPort },
-                        set: { settings.serverPort = max(1024, min(65535, $0)) }
-                    ), format: .number.grouping(.never))
+                    // String taslak: yalnız geçerli değerler (1024–65535) anında settings'e
+                    // yazılır; "5"→"5442" gibi kısmi yazım clamp'lenip bozulmaz. Geçersiz
+                    // taslak kırmızı çerçevelenir; Return ile gerçek değere eşitlenir.
+                    TextField("Port", text: $portDraft, onCommit: commitPort)
                         .frame(width: 90)
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(portDraftValid || portDraft.isEmpty ? Color.clear : Color.red.opacity(0.6)))
+                        .onChange(of: portDraft) { draft in
+                            if let v = Int(draft), (1024...65535).contains(v), v != settings.serverPort {
+                                settings.serverPort = v
+                            }
+                        }
                     Circle().fill(server.running ? .green : .red).frame(width: 8, height: 8)
                     Text(server.statusText).font(.caption).foregroundStyle(.secondary)
                 }
@@ -215,10 +220,21 @@ struct BrowserSettings: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { refresh() }
+        .onAppear { portDraft = String(settings.serverPort); refresh() }
         // Keep the status live: the wizard, Safari and the extensions change it while this pane is open.
         .onReceive(Timer.publish(every: 3, on: .main, in: .common).autoconnect()) { _ in refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    private var portDraftValid: Bool { Int(portDraft).map { (1024...65535).contains($0) } ?? false }
+
+    private func commitPort() {
+        if portDraftValid {
+            let v = Int(portDraft) ?? settings.serverPort
+            if v != settings.serverPort { settings.serverPort = v }
+        } else {
+            portDraft = String(settings.serverPort)
+        }
     }
 
     @ViewBuilder

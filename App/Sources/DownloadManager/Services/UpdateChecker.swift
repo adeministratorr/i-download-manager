@@ -16,6 +16,9 @@ final class UpdateChecker: ObservableObject {
     private var timer: Timer?
     private weak var store: DownloadStore?
     private weak var settings: AppSettings?
+    /// Otomatik kontrolde pencere yoksa gösterilmek üzere bekletilen sürüm.
+    private var pendingRelease: Release?
+    private var windowObserver: Any?
 
     static var currentVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -77,7 +80,8 @@ final class UpdateChecker: ObservableObject {
                 let release = Release(version: version, page: page, dmg: dmg, notes: notes)
                 if Self.isNewer(version, than: Self.currentVersion) {
                     let skipped = UserDefaults.standard.string(forKey: "skippedVersion")
-                    if interactive || skipped != version { self.showUpdate(release) }
+                    // Otomatik kontrol bloklamaz: runModal, indirme ilerlemesini de donduruyordu.
+                    if interactive { self.showUpdate(release) } else if skipped != version { self.showUpdateNonBlocking(release) }
                 } else if interactive {
                     self.showNoUpdate(error: nil)
                 }
@@ -95,7 +99,7 @@ final class UpdateChecker: ObservableObject {
         return false
     }
 
-    private func showUpdate(_ r: Release) {
+    private func makeUpdateAlert(_ r: Release) -> NSAlert {
         let alert = NSAlert()
         alert.messageText = String(localized: "iDownload Manager \(r.version) is available")
         var info = String(localized: "You are using version \(Self.currentVersion).")
@@ -104,8 +108,11 @@ final class UpdateChecker: ObservableObject {
         alert.addButton(withTitle: r.dmg != nil ? String(localized: "Download Update") : String(localized: "Open Release Page"))
         alert.addButton(withTitle: String(localized: "Later"))
         alert.addButton(withTitle: String(localized: "Skip This Version"))
-        NSApp.activate(ignoringOtherApps: true)
-        switch alert.runModal() {
+        return alert
+    }
+
+    private func handleUpdateResponse(_ resp: NSApplication.ModalResponse, for r: Release) {
+        switch resp {
         case .alertFirstButtonReturn:
             if let dmg = r.dmg, let store {
                 var req = NewDownloadRequest(url: dmg)
@@ -119,6 +126,33 @@ final class UpdateChecker: ObservableObject {
         default:
             break
         }
+    }
+
+    private func showUpdate(_ r: Release) {
+        NSApp.activate(ignoringOtherApps: true)
+        handleUpdateResponse(makeUpdateAlert(r).runModal(), for: r)
+    }
+
+    /// Bloklamayan yol: sheet'i mevcut pencereye ekler; pencere yoksa ilk düzenli
+    /// pencere belirince göstermek üzere bekletir.
+    private func showUpdateNonBlocking(_ r: Release) {
+        guard let host = NSApp.mainWindow ?? NSApp.keyWindow, host.isVisible else {
+            pendingRelease = r
+            if windowObserver == nil {
+                windowObserver = NotificationCenter.default.addObserver(
+                    forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
+                ) { [weak self] note in
+                    guard let self, let r = self.pendingRelease,
+                          let w = note.object as? NSWindow, w.isVisible, w.level == .normal else { return }
+                    self.pendingRelease = nil
+                    if let obs = self.windowObserver { NotificationCenter.default.removeObserver(obs) }
+                    self.windowObserver = nil
+                    self.showUpdateNonBlocking(r)
+                }
+            }
+            return
+        }
+        makeUpdateAlert(r).beginSheetModal(for: host) { self.handleUpdateResponse($0, for: r) }
     }
 
     private func showNoUpdate(error: String?) {
