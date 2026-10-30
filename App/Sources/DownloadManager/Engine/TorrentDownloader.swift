@@ -80,7 +80,11 @@ enum TorrentDownloader {
         else if lower.hasSuffix("kb") { mult = 1e3; num = String(t.dropLast(2)) }
         else if lower.hasSuffix("b") { mult = 1; num = String(t.dropLast(1)) }
         else { mult = 1; num = t }
-        return Int64((Double(num.trimmingCharacters(in: .whitespaces)) ?? -1) * mult)
+        // Int64(Double) taşarsa trap'ler; aria2 çıktısına yansıyan torrent/dosya adları
+        // ("1e30B" gibi) uygulamayı uzaktan çökertirdi.
+        let v = (Double(num.trimmingCharacters(in: .whitespaces)) ?? -1) * mult
+        if v.isNaN || v < 0 { return -1 }
+        return v >= Double(Int64.max) ? Int64.max : Int64(v)
     }
 
     /// `[#edd2d7 19MiB/235MiB(8%) CN:5 SD:9 DL:568KiB]` satırını ayrıştırır.
@@ -175,6 +179,7 @@ enum TorrentDownloader {
         let lock = NSRecursiveLock()
         var outBuf = Data()
         var lastError: String?
+        var closed = false   // onFinish'ten sonra geç gelen satırlar düşer
         // aria2 her indirmeyi bitirdiğinde "Download complete: <yol>" basar.
         // Klasör farkı yalnızca yedek tespit yoludur: duraklat/sürdür sonrası yarım
         // dosyalar başlangıç snapshot'ında zaten var olduğundan fark boş kalır.
@@ -183,6 +188,10 @@ enum TorrentDownloader {
         func handle(line raw: String) {
             let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty else { return }
+            lock.lock()
+            let gate = closed
+            lock.unlock()
+            if gate { return }
             if let prog = parseReadout(line) {
                 onProgress(prog)
             }
@@ -192,7 +201,10 @@ enum TorrentDownloader {
                     lock.lock(); completedPaths.append(path); lock.unlock()
                 }
             }
-            if line.localizedCaseInsensitiveContains("error") || line.hasPrefix("Exception") {
+            // Yalnızca gerçek aria2 hata satırları: serbest metinde geçen "error" (örn.
+            // torrent/dosya adı) gerçek başarısızlık nedenini maskeleyip dururdu.
+            if line.hasPrefix("Exception") || line.contains("errorCode=")
+                || line.range(of: "\\|ERR\\s*\\|", options: .regularExpression) != nil {
                 lock.lock(); lastError = line; lock.unlock()
             }
             onLine(line)
@@ -217,10 +229,24 @@ enum TorrentDownloader {
         }
 
         p.terminationHandler = { proc in
-            _ = eof.wait(timeout: .now() + 3)
+            let timedOut = eof.wait(timeout: .now() + 3) == .timedOut
             out.fileHandleForReading.readabilityHandler = nil
             lock.lock()
+            if timedOut {
+                // Torun süreç pipeti açık tutuyorsa kalan baytlar (son "Download complete:"
+                // satırları) bloklayan okumada kaybolurdu: fd'yi bloklanmayan kipe alıp
+                // EAGAIN'e dek boşalt.
+                let fd = out.fileHandleForReading.fileDescriptor
+                _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+                var chunk = [UInt8](repeating: 0, count: 65536)
+                while true {
+                    let n = read(fd, &chunk, chunk.count)
+                    guard n > 0 else { break }
+                    drain(Data(chunk[0..<n]))
+                }
+            }
             drain(Data([0x0A]))
+            closed = true
             let errText = lastError
             lock.unlock()
             guard proc.terminationStatus == 0 else {

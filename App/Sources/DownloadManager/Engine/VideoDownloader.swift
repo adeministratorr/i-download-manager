@@ -121,8 +121,14 @@ enum VideoDownloader {
             io.leave()
         }
 
-        // Basit timeout: süre dolarsa öldür.
-        let killer = DispatchWorkItem { if p.isRunning { p.terminate() } }
+        // Basit timeout: süre dolarsa önce SIGTERM; hâlâ yaşıyorsa kısa bir vade sonra
+        // SIGKILL (yt-dlp/çocuk süreç SIGTERM'i bloklarsa waitUntilExit çağıran thread
+        // sonsuza kadar bloklanıyordu).
+        let killer = DispatchWorkItem {
+            guard p.isRunning else { return }
+            p.terminate()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) { if p.isRunning { kill(p.processIdentifier, SIGKILL) } }
+        }
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
         p.waitUntilExit()
         killer.cancel()
@@ -296,10 +302,15 @@ enum VideoDownloader {
         var lastError: String?
         var outBuf = Data()
         var errBuf = Data()
+        var closed = false   // onFinish'ten sonra geç gelen satırlar düşer
 
         func handle(line raw: String, isError: Bool) {
             let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty else { return }
+            lock.lock()
+            let gate = closed
+            lock.unlock()
+            if gate { return }
             if line.hasPrefix("DMP|") {
                 let parts = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
                 guard parts.count >= 5 else { return }
@@ -344,12 +355,28 @@ enum VideoDownloader {
         }
 
         p.terminationHandler = { proc in
-            _ = eof.wait(timeout: .now() + 3)
+            let timedOut = eof.wait(timeout: .now() + 3) == .timedOut
             out.fileHandleForReading.readabilityHandler = nil
             err.fileHandleForReading.readabilityHandler = nil
             lock.lock()
+            if timedOut {
+                // Torun süreç pipetleri açık tutuyorsa kalan baytlar (son --print
+                // after_move:filepath satırı) bloklayan okumada kaybolurdu: fd'leri
+                // bloklanmayan kipe alıp EAGAIN'e dek boşalt.
+                for (fh, isErr) in [(out.fileHandleForReading, false), (err.fileHandleForReading, true)] {
+                    let fd = fh.fileDescriptor
+                    _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
+                    var chunk = [UInt8](repeating: 0, count: 65536)
+                    while true {
+                        let n = read(fd, &chunk, chunk.count)
+                        guard n > 0 else { break }
+                        drain(&outBuf, Data(chunk[0..<n]), isError: isErr)
+                    }
+                }
+            }
             drain(&outBuf, Data([0x0A]), isError: false)
             drain(&errBuf, Data([0x0A]), isError: true)
+            closed = true
             let path = finalPath
             let errText = lastError
             lock.unlock()

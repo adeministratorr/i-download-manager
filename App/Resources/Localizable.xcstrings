@@ -3014,6 +3014,16 @@
         }
       }
     },
+    "Server ignored the requested byte range": {
+      "localizations": {
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunucu istenen bayt aralığını yok saydı"
+          }
+        }
+      }
+    },
     "Server returned HTTP %lld": {
       "localizations": {
         "tr": {

@@ -207,16 +207,20 @@ async function ensureApp(settings) {
 }
 
 // ---------- Capture file-type filter (list comes from the app) ----------
+// Same known-download list as content.js.
+const DL_EXT = /\.(zip|rar|7z|tar|gz|tgz|bz2|xz|dmg|pkg|iso|exe|msi|apk|deb|rpm|pdf|epub|mobi|doc|docx|xls|xlsx|ppt|pptx|mp4|mkv|avi|mov|webm|mp3|flac|wav|m4a|aac|ogg|jar|bin|img|csv|psd|ai|ttf|otf|woff2?)(\?|#|$)/i;
 function extOf(name) {
   const m = String(name || '').split(/[?#]/)[0].match(/\.([a-z0-9]{1,8})$/i);
   return m ? m[1].toLowerCase() : '';
 }
 function matchesCaptureTypes(app, filename, url) {
   const list = app && Array.isArray(app.captureExtensions) ? app.captureExtensions : [];
-  if (!list.length) return true;
   let path = '';
   try { path = new URL(url).pathname; } catch {}
   const e = extOf(filename) || extOf(path);
+  // Empty list (all capture groups off): fall back to the content-script heuristic —
+  // known download extensions only — instead of capturing everything.
+  if (!list.length) return !!e && DL_EXT.test((filename || path).split(/[?#]/)[0]);
   return !!e && list.includes(e);
 }
 

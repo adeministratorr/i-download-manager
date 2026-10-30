@@ -60,6 +60,7 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate {
     private var segments: [SegmentInfo] = []
     private var segmentTasks: [Int: (task: URLSessionDataTask, index: Int)] = [:]
     private var retries: [Int: Int] = [:]
+    private var attemptStart: [Int: Int64] = [:]   // parçanın son başlatıldığı ofset (ilerleme ölçümü)
     private var pending: [Int] = []          // başlatılmayı bekleyen parça indeksleri
     private var activeLimit = 1              // aynı anda açık bağlantı üst sınırı (429/503'te düşer)
     private var throttledUntil = Date.distantPast
@@ -78,6 +79,7 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate {
     /// The Range probe was refused: the plain GET (what a browser sends) also has to report the probe result.
     private var probeFromSingle = false
     private var lastReport = Date.distantPast
+    private var lastSync = Date.distantPast
 
     init(configuration: Configuration) {
         config = configuration
@@ -90,11 +92,20 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate {
     func start() {
         delegateQueue.addOperation { [self] in
             // Bozuk resume durumunu ele: sınır dışı segmentler sessizce bozuk dosya üretirdi.
+            let sorted = config.resumeSegments.sorted { $0.start < $1.start }
+            let tiles = sorted.first?.start == 0
+                && zip(sorted, sorted.dropFirst()).allSatisfy { $0.end + 1 == $1.start }
+                && sorted.last?.end == config.resumeTotal - 1
+            // .part kayıtlı ofsetleri kapsamıyorsa (güç kesintisinde kayıp kuyruk yazısı)
+            // EOF ötesi seek sıfır dolgulu delik açardı: resume'u reddet, taze başla.
+            let partSize = (try? FileManager.default.attributesOfItem(atPath: config.partURL.path))?[.size] as? Int64 ?? -1
+            let writeCover = config.resumeSegments.reduce(Int64(0)) { max($0, $1.start + $1.received) }
             let boundsOK = !config.resumeSegments.isEmpty
                 && config.resumeSegments.allSatisfy {
                     $0.start >= 0 && $0.start <= $0.end && $0.end < config.resumeTotal
                     && $0.received >= 0 && $0.received <= $0.length
                 }
+                && tiles && partSize >= writeCover
             let canResume = config.resumeTotal > 0 && boundsOK
                 && FileManager.default.fileExists(atPath: config.partURL.path)
             if canResume {
@@ -290,6 +301,7 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate {
     }
 
     private func closeFile() {
+        if fileHandle != nil { try? fileHandle?.synchronizeFile() }   // kaydedilen ofsetler diske inmiş olsun
         try? fileHandle?.close()
         fileHandle = nil
     }
@@ -334,6 +346,7 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate {
 
     private func launchSegment(_ i: Int) {
         let seg = segments[i]
+        attemptStart[i] = seg.received
         let t = session.dataTask(with: makeRequest(range: "bytes=\(seg.start + seg.received)-\(seg.end)"))
         segmentTasks[t.taskIdentifier] = (t, i)
         t.resume()
@@ -347,6 +360,15 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate {
     }
 
     private static func isThrottle(_ status: Int) -> Bool { [408, 425, 429, 500, 502, 503, 504].contains(status) }
+
+    /// "bytes 100-199/1000" biçimindeki Content-Range'in başlangıç ofseti; başlık yoksa ya da
+    /// çözülemezse nil — 206 yanıtında bu, aralığın doğrulanamadığı anlamına gelir.
+    private static func contentRangeStart(of response: HTTPURLResponse) -> Int64? {
+        guard var cr = response.value(forHTTPHeaderField: "Content-Range"), cr.hasPrefix("bytes") else { return nil }
+        cr = cr.dropFirst("bytes".count).trimmingCharacters(in: .whitespaces)
+        guard let dash = cr.firstIndex(of: "-") else { return nil }
+        return Int64(cr[cr.startIndex..<dash].trimmingCharacters(in: .whitespaces))
+    }
 
     /// Sunucu Range'i yok sayıp 200 döndürdüyse ya da parça isteklerini reddettiyse tek akışa geç.
     private func fallbackToSingle() {
@@ -364,7 +386,10 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate {
     }
 
     private func retrySegment(_ i: Int, after error: Error?) {
-        let attempt = retries[i, default: 0] + 1
+        // Sayaç yalnızca ilerlemesiz denemeleri sayar; eskiden her 206'da sıfırlanınca
+        // aralığı kabul edip ortadan kopan sunucu sonsuz yeniden-bağlantı döngüsü üretirdi.
+        let progressed = segments[i].received > (attemptStart[i] ?? -1)
+        let attempt = (progressed ? 0 : retries[i, default: 0]) + 1
         retries[i] = attempt
         guard attempt <= Self.maxAttempts else {
             fail(error ?? DownloadFailure(message: String(localized: "Segment \(i + 1) could not be completed")))
@@ -399,6 +424,12 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate {
 
     private func reportProgress() {
         let now = Date()
+        // 5 saniyede bir fsync: güç kesintisinde kalıcı edilmiş segment ofsetleri ile
+        // diskteki veri arasındaki delik en fazla son saniyelerin yazısıyla sınırlı kalır.
+        if now.timeIntervalSince(lastSync) > 5 {
+            lastSync = now
+            try? fileHandle?.synchronizeFile()
+        }
         guard now.timeIntervalSince(lastReport) > 0.2 else { return }
         lastReport = now
         onProgress?(currentReceived(), segments)
@@ -455,8 +486,19 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate {
         if let entry = segmentTasks[dataTask.taskIdentifier] {
             switch http.statusCode {
             case 206:
-                completionHandler(.allow)
-                retries[entry.index] = 0
+                // Content-Range başlangıcı istenen ofsete uymuyorsa (sunucu aralığı yok
+                // saydı / araya giren bozuk proxy) veri yanlış ofsete yazılırdı: tek
+                // akışa düş (taze indirir), düşülemiyorsa başarısız kıl.
+                if Self.contentRangeStart(of: http) == segments[entry.index].start + segments[entry.index].received {
+                    completionHandler(.allow)
+                } else {
+                    completionHandler(.cancel)
+                    if fallbackDone {
+                        fail(DownloadFailure(message: String(localized: "Server ignored the requested byte range")))
+                    } else {
+                        fallbackToSingle()
+                    }
+                }
             case 200:
                 completionHandler(.cancel)
                 fallbackToSingle()
@@ -480,6 +522,7 @@ final class SegmentedDownloader: NSObject, URLSessionDataDelegate {
                 for (_, e) in segmentTasks { e.task.cancel() }
                 segmentTasks = [:]
                 retries = [:]
+                attemptStart = [:]
                 pending = []
                 try? FileManager.default.removeItem(at: config.partURL)
                 segments = []

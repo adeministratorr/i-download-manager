@@ -25,6 +25,10 @@ final class LocalServer {
     typealias Handler = (HTTPRequest, @escaping (HTTPResponse) -> Void) -> Void
 
     private var listener: NWListener?
+    /// stop() edilen dinleyiciler: framework cancel'ı bitirene dek canlı tutulur.
+    private var stopping: [NWListener] = []
+    /// Kabul edilen bağlantılar: stop()'ta hepsi kapatılır.
+    private var connections: [NWConnection] = []
     private let queue = DispatchQueue(label: "dm.local-server")
     private let handler: Handler
     let port: UInt16
@@ -50,11 +54,30 @@ final class LocalServer {
     }
 
     func stop() {
-        listener?.cancel()
+        guard let l = listener else { return }
         listener = nil
+        // cancel bitmeden deallocate tanımsız davranır; eski dinleyicinin .cancelled'ı
+        // yeni sunucunun running bayrağını söndürmesin diye dışarı iletilmez.
+        l.stateUpdateHandler = { [weak self, weak l] st in
+            guard case .cancelled = st, let l else { return }
+            self?.stopping.removeAll { $0 === l }
+        }
+        stopping.append(l)
+        connections.forEach { $0.cancel() }
+        connections.removeAll()
+        l.cancel()
     }
 
     private func accept(_ conn: NWConnection) {
+        guard listener != nil else { conn.cancel(); return }   // stop edilmiş sunucuya düşen bağlantı
+        connections.append(conn)
+        conn.stateUpdateHandler = { [weak self, weak conn] st in
+            guard let self, let conn else { return }
+            switch st {
+            case .cancelled, .failed: self.connections.removeAll { $0 === conn }
+            default: break
+            }
+        }
         conn.start(queue: queue)
         receive(conn, buffer: Data())
     }

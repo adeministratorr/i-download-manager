@@ -29,8 +29,8 @@ final class ClipboardWatcher {
         guard let settings, settings.watchClipboard, !prompting else { return }
         let pb = NSPasteboard.general
         guard pb.changeCount != lastChangeCount else { return }
+        guard let text = pb.string(forType: .string) else { return }   // dizgi okunamazsa değişimi yutma: sonraki tikte yeniden denenir
         lastChangeCount = pb.changeCount
-        guard let text = pb.string(forType: .string) else { return }
         // Magnet links go straight to the torrent prompt (no file-type matching).
         if let magnets = Self.magnetOnlyContent(text)?.filter({ !askedURLs.contains($0.absoluteString) }),
            !magnets.isEmpty {

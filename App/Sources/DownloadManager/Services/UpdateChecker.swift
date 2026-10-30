@@ -53,8 +53,6 @@ final class UpdateChecker: ObservableObject {
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.checking = false
-                self.lastCheck = Date()
-                UserDefaults.standard.set(Date(), forKey: "lastUpdateCheck")
                 guard let data, let http = resp as? HTTPURLResponse, http.statusCode == 200,
                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let tag = obj["tag_name"] as? String else {
@@ -62,6 +60,10 @@ final class UpdateChecker: ObservableObject {
                     if interactive { self.showNoUpdate(error: self.lastError) }
                     return
                 }
+                // Yalnızca başarılı kontrol "yapıldı" sayılır; aksi halde çevrimdışı bir
+                // deneme sonraki otomatik kontrolü 20 saat ertelerdi.
+                self.lastCheck = Date()
+                UserDefaults.standard.set(Date(), forKey: "lastUpdateCheck")
                 let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
                 let page = URL(string: obj["html_url"] as? String ?? "") ?? Self.releasesPage
                 let assets = obj["assets"] as? [[String: Any]] ?? []
