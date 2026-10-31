@@ -110,7 +110,13 @@ if (( ${#NOTARY_AUTH} )) && [[ "$IDENTITY" != "-" ]] && [[ -z "${SKIP_NOTARIZE:-
   echo "▶ Notarization — app"
   ZIP="$BUILD/$APP_NAME.zip"
   rm -f "$ZIP"; ditto -c -k --keepParent "$APP" "$ZIP"
-  xcrun notarytool submit "$ZIP" "${NOTARY_AUTH[@]}" --wait
+  # A rejected submission must stop packaging and must not leave the
+  # notarize zip behind (same discipline as the stapled-app-first flow).
+  if ! xcrun notarytool submit "$ZIP" "${NOTARY_AUTH[@]}" --wait; then
+    rm -f "$ZIP"
+    echo "✗ Notarization rejected for the app"
+    exit 1
+  fi
   xcrun stapler staple "$APP"
   rm -f "$ZIP"
 fi
@@ -147,7 +153,12 @@ if [[ "$IDENTITY" != "-" ]]; then
 fi
 if (( ${#NOTARY_AUTH} )) && [[ "$IDENTITY" != "-" ]] && [[ -z "${SKIP_NOTARIZE:-}" ]]; then
   echo "▶ Notarization — DMG"
-  xcrun notarytool submit "$DMG" "${NOTARY_AUTH[@]}" --wait
+  # A rejected DMG submission must not leave a "ready" image behind.
+  if ! xcrun notarytool submit "$DMG" "${NOTARY_AUTH[@]}" --wait; then
+    rm -f "$DMG"
+    echo "✗ Notarization rejected for the DMG"
+    exit 1
+  fi
   xcrun stapler staple "$DMG"
   spctl -a -vv -t open --context context:primary-signature "$DMG" 2>&1 | sed -n '1p'
 fi

@@ -11,7 +11,39 @@ permissions:
   contents: write
 
 jobs:
+  # Fast gate before packaging: regenerate the project from project.yml
+  # (the source of truth) and compile every target — app (which embeds the
+  # Safari extension), the NativeHost helper tool — unsigned. Mirrors the
+  # verify-then-package discipline of the Unfold (Mac7ZipGUI) CI.
+  verify:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.2.app || true
+      - name: Install xcodegen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build app + extension
+        run: |
+          xcodebuild build \
+            -project iDownloadManager.xcodeproj \
+            -scheme iDownloadManager \
+            -configuration Debug \
+            -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Build NativeHost tool
+        run: |
+          xcodebuild build \
+            -project iDownloadManager.xcodeproj \
+            -scheme NativeHost \
+            -configuration Debug \
+            -destination 'generic/platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO
+
   build:
+    needs: verify
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
