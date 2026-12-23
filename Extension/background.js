@@ -36,7 +36,9 @@ const bridgeHeaders = (s) => ({ ...BRIDGE_HEADERS, ...(s && s.token ? { 'X-MCDM-
 // without a CORS preflight, and the bridge only grants CORS to extension origins. Chrome omits the
 // Origin header on extension GET requests that are covered by host permissions, so Origin alone is not enough.
 // The id lets the app allow this (Chromium) extension to call the native host that launches it.
-const BRIDGE_HEADERS = { 'X-MCDM-Extension': BROWSER, 'X-MCDM-Extension-Id': api.runtime.id };
+// The version lets the app tell an outdated extension apart (see selfUpdate).
+const EXT_VERSION = api.runtime.getManifest().version;
+const BRIDGE_HEADERS = { 'X-MCDM-Extension': BROWSER, 'X-MCDM-Extension-Id': api.runtime.id, 'X-MCDM-Extension-Version': EXT_VERSION };
 // The app answers 403 when the stored token does not match. That is distinct from
 // "app is not running": relaunching the app cannot fix it, and the popup should say so.
 let tokenRejected = false;
@@ -56,11 +58,27 @@ async function ping(settings) {
     if (app && app.active > 0) startProgress();
     if (app && Array.isArray(app.captureExtensions)) api.storage.local.set({ captureExtensions: app.captureExtensions });
     if (app && Array.isArray(app.browserOnlySites)) api.storage.local.set({ browserOnlySites: app.browserOnlySites });
+    if (app && app.extensionVersion && app.extensionVersion !== EXT_VERSION) selfUpdate(app.extensionVersion);
     return app;
   } catch {
     tokenRejected = false;   // uygulamaya hiç ulaşılamadı: bu bir token hatası değil
     return null;
   }
+}
+
+// ---------- Updating an unpacked extension ----------
+// Chrome, Brave, Opera and Edge load the extension from a folder the app keeps current.
+// When the app ships a newer version, reloading picks the new files up from disk (once per version).
+async function selfUpdate(target) {
+  if (IS_SAFARI || IS_FIREFOX) return;
+  try {
+    const self = api.management?.getSelf ? await api.management.getSelf() : null;
+    if (self && self.installType !== 'development') return;
+    const { reloadedFor } = await api.storage.local.get('reloadedFor');
+    if (reloadedFor === target) return;
+    await api.storage.local.set({ reloadedFor: target });
+    api.runtime.reload();
+  } catch {}
 }
 
 // ---------- Download progress: toolbar badge + popup list ----------
@@ -470,7 +488,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({
             online: !!app, app, settings, clickIntercept: !api.downloads?.onDeterminingFilename, isSafari: IS_SAFARI,
             tokenRejected: tokenRejected && !app,
-            canLaunch: !!api.runtime.sendNativeMessage, captureExtensions: (app && app.captureExtensions) || cached.captureExtensions || [],
+            canLaunch: !!api.runtime.sendNativeMessage, version: EXT_VERSION, isFirefox: IS_FIREFOX, captureExtensions: (app && app.captureExtensions) || cached.captureExtensions || [],
             browserOnlySites: (app && app.browserOnlySites) || cached.browserOnlySites || [],
             bypassHosts: (app && app.bypassHosts) || [],
           });
@@ -495,6 +513,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           break;
         }
         case 'launchApp': sendResponse({ ok: await launchApp() }); break;
+        case 'reloadExtension': sendResponse({ ok: true }); setTimeout(() => api.runtime.reload(), 100); break;
         case 'setSite': sendResponse(await setSiteBrowserOnly(msg.host, !!msg.browserOnly)); break;
         case 'pageMedia': {
           if (sender.tab) {

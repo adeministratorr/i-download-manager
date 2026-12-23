@@ -6,15 +6,20 @@ struct SettingsView: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var server: ServerController
 
+    @State private var tab = 0
+
     var body: some View {
-        TabView {
-            GeneralSettings().tabItem { Label("General", systemImage: "gear") }
-            FileTypesSettings().tabItem { Label("File Types", systemImage: "doc.badge.gearshape") }
-            BrowserSettings().tabItem { Label("Browser Extensions", systemImage: "puzzlepiece.extension") }
-            VideoSettings().tabItem { Label("Video", systemImage: "film") }
-            TorrentSettings().tabItem { Label("Torrent", systemImage: "magnet") }
+        TabView(selection: $tab) {
+            GeneralSettings().tabItem { Label("General", systemImage: "gear") }.tag(0)
+            FileTypesSettings().tabItem { Label("File Types", systemImage: "doc.badge.gearshape") }.tag(1)
+            BrowserSettings().tabItem { Label("Browser Extensions", systemImage: "puzzlepiece.extension") }.tag(2)
+            VideoSettings().tabItem { Label("Video", systemImage: "film") }.tag(3)
+            TorrentSettings().tabItem { Label("Torrent", systemImage: "magnet") }.tag(4)
         }
         .frame(width: 600, height: 520)
+        // Open on General every time instead of the tab used last.
+        .onAppear { tab = 0 }
+        .onDisappear { tab = 0 }
     }
 }
 
@@ -248,10 +253,23 @@ struct BrowserSettings: View {
             } else {
                 Text("…").foregroundStyle(.secondary)
             }
+        } else if connected && server.isExtensionOutdated(b.rawValue) {
+            HStack(spacing: 8) {
+                Label("Update needed (\(server.extensionVersions[b.rawValue].flatMap { $0.isEmpty ? nil : $0 } ?? "?") → \(BrowserIntegration.bundledExtensionVersion))",
+                      systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Button(b == .firefox ? "Add to Firefox" : "Open Extensions Page") {
+                    if b == .firefox { BrowserIntegration.installFirefoxAddon() } else {
+                        if !BrowserIntegration.filesUpToDate(for: b) { try? BrowserIntegration.prepareFiles(for: b) }
+                        BrowserIntegration.openExtensionsPage(in: b)
+                    }
+                }
+            }
         } else if connected {
-            Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Label("Connected (\(server.extensionVersions[b.rawValue] ?? ""))", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        } else if b.isChromium && BrowserIntegration.filesPrepared(for: b) && !BrowserIntegration.filesUpToDate(for: b) {
+            Label("Files from an older version", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
         } else if BrowserIntegration.filesPrepared(for: b) {
-            Label("Files prepared, not loaded yet", systemImage: "circle.dashed").foregroundStyle(.secondary)
+            Label("Files prepared, not connected", systemImage: "circle.dashed").foregroundStyle(.secondary)
         } else {
             Label("Not installed", systemImage: "circle.dashed").foregroundStyle(.secondary)
         }
@@ -319,6 +337,9 @@ struct VideoSettings: View {
                 }
                 if let m = installer.message { Text(m).font(.caption).foregroundStyle(.secondary) }
                 Text("yt-dlp and ffmpeg are bundled with the app. “Update” downloads the latest yt-dlp release from GitHub into Application Support and uses it instead of the bundled copy. Update when YouTube downloads stop working.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Keep yt-dlp up to date automatically", isOn: $settings.autoUpdateYtDlp)
+                Text("Checks for a new yt-dlp release when the app starts and installs it before the next video download. Not used with a custom yt-dlp path.")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     TextField("Custom yt-dlp path (empty = bundled)", text: $settings.ytdlpPath)

@@ -97,6 +97,13 @@ final class DownloadStore: ObservableObject {
         return item.directory.appendingPathComponent(item.category.label, isDirectory: true)
     }
 
+    /// Changes where a download that has not started yet is saved.
+    func setDirectory(_ id: UUID, _ dir: URL) {
+        guard let i = index(of: id), items[i].state == .queued, items[i].receivedBytes == 0 else { return }
+        items[i].directory = dir
+        scheduleSave()
+    }
+
     func destinationURL(for item: DownloadItem) -> URL {
         destinationDirectory(for: item).appendingPathComponent(item.fileName)
     }
@@ -558,6 +565,21 @@ final class DownloadStore: ObservableObject {
 
     private func startVideo(_ item: DownloadItem) {
         let id = item.id
+        let tools = ToolInstaller.shared
+        if tools.shouldHoldVideoDownloads {
+            let updating = tools.ytDlpUpdatePending || tools.busy
+            update(id) {
+                $0.state = .downloading; $0.errorMessage = nil; $0.speed = 0
+                $0.stage = updating ? String(localized: "Updating yt-dlp…") : String(localized: "Checking for yt-dlp updates…")
+            }
+            tools.whenYtDlpCurrent(updating: { [weak self] in
+                self?.update(id) { if $0.state == .downloading { $0.stage = String(localized: "Updating yt-dlp…") } }
+            }, then: { [weak self] in
+                guard let self, let item = self.items.first(where: { $0.id == id }), item.state == .downloading else { return }
+                self.startVideo(item)
+            })
+            return
+        }
         guard let exe = VideoDownloader.locateYtDlp(custom: settings.ytdlpPath) else {
             update(id) {
                 $0.state = .failed

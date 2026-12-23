@@ -22,6 +22,9 @@ struct DownloadDetailView: View {
             }
             .padding(16)
             .frame(minWidth: 520, idealWidth: 560)
+            .onChange(of: isPending(item)) { pending in
+                if !pending { DetailWindowManager.shared.resize(id: id, compact: !showDetails) }
+            }
         } else {
             Text("This download was removed from the list.").padding()
         }
@@ -29,16 +32,24 @@ struct DownloadDetailView: View {
 
     // MARK: - İndirme sürerken
 
+    /// Not started yet (auto-start off, or waiting for a free slot): no progress, speed or connections to show.
+    private func isPending(_ item: DownloadItem) -> Bool { item.state == .queued && item.receivedBytes == 0 }
+
     private func activeView(_ item: DownloadItem) -> some View {
-        VStack(spacing: 14) {
+        let pending = isPending(item)
+        return VStack(spacing: 14) {
             infoGrid(item)
             hashSection(item)
-            ProgressView(value: item.totalBytes > 0 ? item.progress : 0)
-                .progressViewStyle(.linear)
+            if !pending {
+                ProgressView(value: item.totalBytes > 0 ? item.progress : 0)
+                    .progressViewStyle(.linear)
+            }
             HStack(spacing: 12) {
-                Button(showDetails ? "<< Hide Details" : "Show Details >>") {
-                    withAnimation { showDetails.toggle() }
-                    DetailWindowManager.shared.resize(id: id, compact: !showDetails)
+                if !pending {
+                    Button(showDetails ? "<< Hide Details" : "Show Details >>") {
+                        withAnimation { showDetails.toggle() }
+                        DetailWindowManager.shared.resize(id: id, compact: !showDetails)
+                    }
                 }
                 Toggle("Close when completed", isOn: $settings.autoCloseDetail)
                     .toggleStyle(.checkbox)
@@ -62,7 +73,7 @@ struct DownloadDetailView: View {
                     EmptyView()
                 }
             }
-            if showDetails {
+            if showDetails && !pending {
                 Divider()
                 if item.kind == .video || item.kind == .torrent {
                     logView(item)
@@ -74,7 +85,8 @@ struct DownloadDetailView: View {
     }
 
     private func infoGrid(_ item: DownloadItem) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+        let pending = isPending(item)
+        return Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
             GridRow {
                 Text("URL").foregroundStyle(.secondary)
                 Text(item.url.absoluteString).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
@@ -87,6 +99,7 @@ struct DownloadDetailView: View {
                 Text("File size").foregroundStyle(.secondary)
                 Text(item.totalBytes > 0 ? Fmt.size(item.totalBytes) : String(localized: "Unknown"))
             }
+            if !pending {
             GridRow {
                 Text("Downloaded").foregroundStyle(.secondary)
                 Text(item.totalBytes > 0
@@ -105,9 +118,16 @@ struct DownloadDetailView: View {
                 Text("Resume capability").foregroundStyle(.secondary)
                 Text(item.kind == .video ? "yt-dlp" : (item.kind == .torrent ? String(localized: "aria2 (auto-resume)") : (item.supportsRanges ? String(localized: "Yes") : (item.state == .queued || item.state == .probing ? "?" : String(localized: "No")))))
             }
+            }
             GridRow {
                 Text("Save to").foregroundStyle(.secondary)
-                Text(item.finalPath ?? store.destinationURL(for: item).path).lineLimit(1).truncationMode(.middle)
+                HStack {
+                    Text(item.finalPath ?? store.destinationURL(for: item).path).lineLimit(1).truncationMode(.middle)
+                    if pending {
+                        Spacer()
+                        Button("Change…") { chooseDirectory(for: item) }.controlSize(.small)
+                    }
+                }
             }
             if let exp = item.expectedHash, !exp.isEmpty {
                 GridRow {
@@ -119,6 +139,17 @@ struct DownloadDetailView: View {
         }
         .font(.callout.monospacedDigit())
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func chooseDirectory(for item: DownloadItem) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.directoryURL = item.directory
+        panel.prompt = String(localized: "Choose")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        store.setDirectory(item.id, url)
     }
 
     // MARK: - Hash
@@ -431,7 +462,7 @@ final class DetailWindowManager {
         w.contentView = NSHostingView(rootView: root)
         w.isReleasedWhenClosed = false
         window = w
-        compact = false
+        compact = store.items.first { $0.id == id }.map { $0.state == .queued && $0.receivedBytes == 0 } ?? false
         layout(store: store, animate: false)
         w.center()
         refreshTitles(items: store.items)
